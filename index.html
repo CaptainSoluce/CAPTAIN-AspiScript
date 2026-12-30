@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAPTAIN-AspiScript : télécharger le transcript d’une vidéo YouTube</title>
+<meta name="description" content="Récupère le texte horodaté d’une vidéo YouTube dans un fichier texte, depuis le navigateur.">
+<link rel="canonical" href="https://www.captainsoluce.fr/captain-aspiscript">
+<style>
+:where(*,*::before,*::after){box-sizing:border-box}
+html,body{margin:0;padding:0;background:transparent}
+:where(body){font-family:Roboto,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;font-size:17px;line-height:1.5;color:#212529}
+:where(button,input,select,textarea){font:inherit}
+:where(p){margin:0 0 16px}
+:where(.btn){display:inline-block;padding:7.2px 21.6px;border:1px solid transparent;border-radius:10px;cursor:pointer;text-decoration:none;color:inherit;background:none}
+:where(.btn-primary){background:#da2525;border-color:#da2525;color:#fff}
+:where(.btn-secondary){background:#001a39;border-color:#001a39;color:#fff}
+:where(.btn-outline-secondary){border-color:#001a39;color:#001a39}
+:where(.btn-sm){padding:4px 10px;font-size:14px}
+:where(.form-control,.form-select){display:block;width:100%;padding:6px 12px;border:0;border-radius:6.4px;background:#f0f0f0;color:#212529;font-size:16px}
+:where(.form-range){width:100%}
+#outil{display:flow-root;text-align:center}
+</style>
+</head>
+<body>
+<div id="outil">
+<style>
+.dlv{max-width:760px;margin:0 auto;padding:24px 0;color:#212529;font-size:16px;line-height:1.55}
+.dlv *,.dlv *::before,.dlv *::after{box-sizing:border-box}
+.dlv-title{font-size:1.7rem;line-height:1.2;margin:0 0 8px;font-weight:700}
+.dlv-sub{color:#5d6b78;margin:0 0 24px}
+.dlv-steps{list-style:none;margin:0;padding:0;counter-reset:dlv}
+.dlv-step{counter-increment:dlv;position:relative;background:#fff;border:1px solid #d3d9df;border-radius:6px;padding:18px 18px 18px 60px;margin:0 0 12px}
+.dlv-step::before{content:counter(dlv);position:absolute;left:18px;top:18px;width:28px;height:28px;border-radius:50%;background:var(--bs-primary,#00707a);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.9rem}
+.dlv-step p{margin:0 0 10px}
+.dlv-mute{color:#5d6b78;font-size:.92rem}
+.dlv-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dlv-row .form-control{flex:1;min-width:220px}
+.dlv-code{width:100%;height:140px;font:12px/1.5 ui-monospace,Consolas,monospace;resize:vertical}
+</style><div class="dlv" id="dlv">
+  <div class="dlv-title">Télécharger le transcript d’une vidéo YouTube</div>
+  <p class="dlv-sub">Un fichier texte (titre, adresse, puis le texte avec horodatage), enregistré dans vos téléchargements sous le nom « Nom de la chaîne - Titre de la vidéo [identifiant].txt ».</p>
+
+  <ol class="dlv-steps">
+    <li class="dlv-step">
+      <p><strong>Ouvrir la vidéo</strong></p>
+      <div class="dlv-row">
+        <input type="url" class="form-control" id="dlv-url" placeholder="https://www.youtube.com/watch?v=..." aria-label="Adresse de la vidéo"/>
+        <button type="button" class="btn btn-primary" id="dlv-open">Ouvrir dans un nouvel onglet</button>
+      </div>
+    </li>
+    <li class="dlv-step">
+      <p><strong>Lancer le script sur cette page</strong></p>
+      <p><strong>Méthode rapide :</strong> faites glisser ce bouton dans votre barre de favoris, puis cliquez dessus une fois sur la page de la vidéo.</p>
+      <p><a class="btn btn-secondary" id="dlv-bm" href="#">⬇ Transcript</a></p>
+      <p><strong>Ou, sans favori :</strong> sur la page de la vidéo, appuyez sur F12, ouvrez l’onglet « Console », collez le script ci-dessous et validez avec Entrée.</p>
+      <textarea class="form-control dlv-code" id="dlv-code" readonly="" aria-label="Script"></textarea>
+      <div class="dlv-row" style="margin-top:8px"><button type="button" class="btn btn-secondary" id="dlv-copy">Copier le script</button></div>
+      <p class="dlv-mute" style="margin-top:10px">Si le navigateur demande de taper « allow pasting » avant de coller, faites-le. Langues préférées, dans l’ordre : français puis anglais (modifiable en haut du script, ligne LANGS). Les sous-titres automatiques sont utilisés à défaut de sous-titres manuels.</p>
+    </li>
+    <li class="dlv-step">
+      <p><strong>Récupérer le fichier</strong></p>
+      <p>Le fichier arrive dans votre dossier de téléchargements en quelques secondes. Si la vidéo n’a pas de sous-titres, un message vous l’indique.</p>
+      <p class="dlv-mute">Si YouTube répond par une erreur 429, attendez quelques minutes avant de relancer. À réserver à un usage personnel.</p>
+    </li>
+  </ol>
+</div><script>
+(function () {
+  var root = document.getElementById("dlv");
+  if (!root || root._dlvReady) return;
+  root._dlvReady = true;
+  var $ = function (id) { return document.getElementById(id); };
+
+  async function grab() {
+    var LANGS = ["fr", "en"];
+    var AVEC_HORODATAGE = true;
+    var m = location.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]{11})/);
+    var id = new URLSearchParams(location.search).get("v") || (m && m[1]);
+    if (!id) return alert("Ouvrez d’abord la page d’une vidéo YouTube, puis relancez le script.");
+
+    var post = function (ep, body, creds) {
+      return fetch("/youtubei/v1/" + ep + "?prettyPrint=false", {method: "POST", credentials: creds, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).then(function (r) { return r.json(); });
+    };
+    var pick = function (tr) {
+      return LANGS.map(function (l) {
+        return tr.find(function (t) { return t.languageCode.startsWith(l) && t.kind !== "asr"; }) || tr.find(function (t) { return t.languageCode.startsWith(l); });
+      }).find(Boolean) || tr[0];
+    };
+
+    var viaAndroid = async function () {
+      var j = await post("player", {videoId: id, contentCheckOk: true, racyCheckOk: true, context: {client: {clientName: "ANDROID", clientVersion: "20.10.38", androidSdkVersion: 30, hl: "fr"}}}, "omit");
+      var vd = j.videoDetails || {};
+      var tr = (((j.captions || {}).playerCaptionsTracklistRenderer || {}).captionTracks) || [];
+      if (!tr.length) return {title: vd.title || "", author: vd.author || "", segs: []};
+      var d = await (await fetch(pick(tr).baseUrl.replace(/&fmt=\w+/, "") + "&fmt=json3")).json();
+      var segs = (d.events || []).filter(function (e) { return e.segs; }).map(function (e) {
+        return {t: e.tStartMs, s: e.segs.map(function (x) { return x.utf8; }).join("").replace(/\s+/g, " ").trim()};
+      }).filter(function (x) { return x.s; });
+      return {title: vd.title || "", author: vd.author || "", segs: segs};
+    };
+
+    var viaPanel = async function () {
+      var html = await (await fetch("/watch?v=" + id)).text();
+      var title = new DOMParser().parseFromString(html, "text/html").title.replace(/ - YouTube$/, "");
+      var a = html.match(/"author":"((?:[^"\\]|\\.)*)"/), author = "";
+      if (a) { try { author = JSON.parse('"' + a[1] + '"'); } catch (e) {} }
+      var m2 = html.match(/"getTranscriptEndpoint":\{"params":"([^"]+)"/);
+      if (!m2) return {title: title, author: author, segs: []};
+      var j = await post("get_transcript", {context: ytcfg.get("INNERTUBE_CONTEXT"), params: m2[1]}, "same-origin");
+      var list = j.actions[0].updateEngagementPanelAction.content.transcriptSearchPanelRenderer.body.transcriptSegmentListRenderer.initialSegments;
+      var segs = list.map(function (x) { return x.transcriptSegmentRenderer; }).filter(Boolean).map(function (r) {
+        return {t: +r.startMs, s: (r.snippet.runs || []).map(function (x) { return x.text; }).join("").trim()};
+      }).filter(function (x) { return x.s; });
+      return {title: title, author: author, segs: segs};
+    };
+
+    var ts = function (ms) {
+      var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), mn = Math.floor(s % 3600 / 60);
+      return (h ? h + ":" + String(mn).padStart(2, "0") : mn) + ":" + String(s % 60).padStart(2, "0");
+    };
+
+    var r = {title: "", author: "", segs: []};
+    try { r = await viaAndroid(); } catch (e) {}
+    if (!r.segs.length) {
+      try {
+        var p = await viaPanel();
+        r = {title: r.title || p.title, author: r.author || p.author, segs: p.segs};
+      } catch (e) {}
+    }
+    if (!r.segs.length) return alert("Aucun transcript disponible pour cette vidéo (pas de sous-titres, ou YouTube a refusé la requête).");
+
+    var clean = function (t, max) { return (t || "").replace(/[\\/:*?"\x3c\x3e|]/g, "_").slice(0, max).trim(); };
+    var head = (r.title || id) + "\nhttps://www.youtube.com/watch?v=" + id + "\n\n";
+    var body = r.segs.map(function (x) { return (AVEC_HORODATAGE ? "[" + ts(x.t) + "] " : "") + x.s; }).join("\n");
+    var name = (r.author ? clean(r.author, 60) + " - " : "") + clean(r.title || id, 110) + " [" + id + "].txt";
+    var a2 = document.createElement("a");
+    a2.href = URL.createObjectURL(new Blob([head + body], {type: "text/plain;charset=utf-8"}));
+    a2.download = name;
+    document.body.append(a2); a2.click(); a2.remove();
+    alert("Transcript enregistré dans vos téléchargements :\n" + name);
+  }
+
+  var src = "(" + grab + ")()";
+  $("dlv-code").value = src;
+
+  var bm = $("dlv-bm");
+  bm.href = "javascript:void" + encodeURIComponent(src);
+  bm.addEventListener("click", function (e) {
+    e.preventDefault();
+    alert("Faites glisser ce bouton dans votre barre de favoris, puis cliquez dessus sur la page de la vidéo.");
+  });
+
+  $("dlv-open").addEventListener("click", function () {
+    var u = $("dlv-url").value.trim();
+    if (!u) return;
+    if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+    var id = null;
+    try {
+      var p = new URL(u);
+      if (p.hostname.replace(/^www\./, "") === "youtu.be") id = p.pathname.slice(1, 12);
+      else {
+        id = p.searchParams.get("v");
+        if (!id) { var mm = p.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]{11})/); id = mm && mm[1]; }
+      }
+    } catch (e) {}
+    if (!id || !/^[\w-]{11}$/.test(id)) return alert("Adresse de vidéo non reconnue. Collez l’adresse d’une vidéo YouTube (watch?v=…, youtu.be/…, shorts/…).");
+    window.open("https://www.youtube.com/watch?v=" + id, "_blank");
+  });
+
+  $("dlv-copy").addEventListener("click", async function () {
+    var t = $("dlv-code"), btn = this;
+    try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand("copy"); }
+    btn.textContent = "Script copié ✓";
+  });
+})();
+</script>
+</div>
+<script>
+// Dans le site : pas de barre de défilement, et la page reçoit la hauteur de l'outil
+(function(){
+  if(window.parent===window)return;
+  document.documentElement.style.overflow='hidden';
+  var outil=document.getElementById('outil'),derniere=0;
+  function envoyer(){
+    var h=Math.ceil(outil.getBoundingClientRect().height);
+    if(h===derniere)return;
+    derniere=h;
+    window.parent.postMessage({type:'captain:hauteur',hauteur:h},'*');
+  }
+  new ResizeObserver(envoyer).observe(outil);
+  envoyer();
+})();
+</script>
+</body>
+</html>
